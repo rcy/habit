@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habits</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+  nav a, nav span.disabled { font-size: 1.75rem; text-decoration: none; color: #333; padding: 0 .75rem; }
+  nav span.disabled { color: #ccc; }
+  .day { text-align: center; }
+  .day h1 { margin: 0; font-size: 1.5rem; }
+  .day .sub { color: #777; font-size: .9rem; }
+  .day .sub a { color: #777; }
+  .habits { display: flex; flex-direction: column; gap: .6rem; }
+  .habits form { margin: 0; }
+  .habits button { width: 100%; padding: 1rem; font-size: 1.1rem; text-align: left; border: 2px solid #ccc;
+                   border-radius: 10px; background: #fff; cursor: pointer; }
+  .habits button:hover { border-color: #3a9d5d; }
+  .habits button.done { background: #3a9d5d; border-color: #3a9d5d; color: #fff; }
+  .habits button.done:hover { background: #2f8a4f; }
+  .habits button.done::before { content: "✓ "; }
+  form.add { display: flex; gap: .5rem; margin-top: 2rem; }
+  form.add input { flex: 1; padding: .4rem; }
+  form.add button { padding: .4rem .8rem; }
+</style>
+</head>
+<body>
+<nav>
+  <a href="/?date={{.Prev}}" title="Previous day">←</a>
+  <div class="day">
+    <h1>{{.Label}}</h1>
+    <div class="sub">{{.Sub}}{{if not .IsToday}} · <a href="/">today</a>{{end}}</div>
+  </div>
+  {{if .IsToday}}<span class="disabled">→</span>{{else}}<a href="/?date={{.Next}}" title="Next day">→</a>{{end}}
+</nav>
+
+<div class="habits">
+{{range .Habits}}
+  <form method="post" action="/habits/{{.ID}}/{{if .Done}}uncomplete{{else}}complete{{end}}">
+    <input type="hidden" name="date" value="{{$.Date}}">
+    <button{{if .Done}} class="done" title="Tap to undo"{{end}}>{{.Name}}</button>
+  </form>
+{{else}}
+  <p>No habits yet. Add one below.</p>
+{{end}}
+</div>
+
+<form class="add" method="post" action="/habits">
+  <input type="hidden" name="date" value="{{.Date}}">
+  <input name="name" placeholder="New habit" required>
+  <button>Add</button>
+</form>
+</body>
+</html>
