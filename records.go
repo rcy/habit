@@ -16,6 +16,11 @@ import (
 const (
 	HabitNSID      = "sh.rcy.habit.habit"
 	CompletionNSID = "sh.rcy.habit.completion"
+
+	// PermissionSetNSID bundles access to every sh.rcy.habit.* collection the
+	// app uses. To add a collection, add it to lexicons/sh/rcy/habit/authFull.json
+	// and republish (go run ./cmd/lexicons publish); users don't need to log in again.
+	PermissionSetNSID = "sh.rcy.habit.authFull"
 )
 
 // DateFormat is how a completion's day is recorded (in the user's local time).

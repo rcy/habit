@@ -1,0 +1,18 @@
+{
+  "lexicon": 1,
+  "id": "sh.rcy.habit.authFull",
+  "defs": {
+    "main": {
+      "type": "permission-set",
+      "title": "Habit tracking",
+      "detail": "Create, update and delete your habits and the days you mark them done.",
+      "permissions": [
+        {
+          "type": "permission",
+          "resource": "repo",
+          "collection": ["sh.rcy.habit.habit", "sh.rcy.habit.completion"]
+        }
+      ]
+    }
+  }
+}

@@ -39,7 +39,7 @@ func main() {
 	// BASE_URL is the public https URL (e.g. https://habit.rcy.sh). Without it we
 	// run as an atproto "localhost" OAuth client, which only works on 127.0.0.1.
 	baseURL := strings.TrimSuffix(os.Getenv("BASE_URL"), "/")
-	scopes := []string{"atproto", "repo:" + HabitNSID, "repo:" + CompletionNSID}
+	scopes := []string{"atproto", "include:" + PermissionSetNSID}
 	var config oauth.ClientConfig
 	if baseURL == "" {
 		baseURL = "http://127.0.0.1:" + strings.TrimPrefix(*addr, ":")
