@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -26,10 +27,19 @@ const (
 // DateFormat is how a completion's day is recorded (in the user's local time).
 const DateFormat = "2006-01-02"
 
+// GoalPeriodWeek is the only goal period the app understands so far.
+const GoalPeriodWeek = "week"
+
 type HabitRecord struct {
 	Type      string `json:"$type"`
 	Name      string `json:"name"`
+	Goal      *Goal  `json:"goal,omitempty"`
 	CreatedAt string `json:"createdAt"`
+}
+
+type Goal struct {
+	Count  int    `json:"count"`
+	Period string `json:"period"`
 }
 
 type CompletionRecord struct {
@@ -39,12 +49,33 @@ type CompletionRecord struct {
 	CreatedAt string `json:"createdAt"`
 }
 
-// Habit is a habit record plus whether it was completed on a particular day.
+// Habit is a habit record plus its completions around a particular day.
 type Habit struct {
 	RKey      string
 	Name      string
 	CreatedAt string
-	Done      bool
+	PerWeek   int  // weekly target; 0 means a daily habit
+	Done      bool // completed on the day being viewed
+	WeekCount int  // completions in that day's week (weekly habits only)
+}
+
+func (h Habit) GoalMet() bool { return h.PerWeek > 0 && h.WeekCount >= h.PerWeek }
+
+func habitFromRecord(rkey string, rec HabitRecord) Habit {
+	h := Habit{RKey: rkey, Name: rec.Name, CreatedAt: rec.CreatedAt}
+	// Goals with a period we don't understand (written by another app, or a
+	// newer version of this one) fall back to daily rather than being dropped.
+	if g := rec.Goal; g != nil && g.Period == GoalPeriodWeek && g.Count > 0 {
+		h.PerWeek = g.Count
+	}
+	return h
+}
+
+func goalValue(perWeek int) *Goal {
+	if perWeek <= 0 {
+		return nil
+	}
+	return &Goal{Count: perWeek, Period: GoalPeriodWeek}
 }
 
 // Repo wraps an authenticated client for one user's PDS repo.
@@ -61,11 +92,70 @@ func (r *Repo) habitURI(rkey string) string {
 
 func now() string { return syntax.DatetimeNow().String() }
 
-func (r *Repo) CreateHabit(ctx context.Context, name string) error {
+func (r *Repo) CreateHabit(ctx context.Context, name string, perWeek int) error {
 	return r.c.Post(ctx, "com.atproto.repo.createRecord", map[string]any{
 		"repo":       r.did.String(),
 		"collection": HabitNSID,
-		"record":     HabitRecord{Type: HabitNSID, Name: name, CreatedAt: now()},
+		"record":     HabitRecord{Type: HabitNSID, Name: name, Goal: goalValue(perWeek), CreatedAt: now()},
+	}, nil)
+}
+
+// ErrNotFound is returned when a record doesn't exist.
+var ErrNotFound = errors.New("not found")
+
+type getRecordOutput struct {
+	CID   string          `json:"cid"`
+	Value json.RawMessage `json:"value"`
+}
+
+func (r *Repo) getHabit(ctx context.Context, rkey string) (getRecordOutput, error) {
+	var out getRecordOutput
+	err := r.c.Get(ctx, "com.atproto.repo.getRecord", map[string]any{
+		"repo": r.did.String(), "collection": HabitNSID, "rkey": rkey,
+	}, &out)
+	if isNotFound(err) {
+		return out, ErrNotFound
+	}
+	return out, err
+}
+
+// Habit fetches one habit record.
+func (r *Repo) Habit(ctx context.Context, rkey string) (Habit, error) {
+	out, err := r.getHabit(ctx, rkey)
+	if err != nil {
+		return Habit{}, err
+	}
+	var rec HabitRecord
+	if err := json.Unmarshal(out.Value, &rec); err != nil {
+		return Habit{}, fmt.Errorf("decode habit %s: %w", rkey, err)
+	}
+	return habitFromRecord(rkey, rec), nil
+}
+
+// UpdateHabit changes a habit's name and goal. It edits the stored record as a
+// generic map so fields written by other apps survive, and uses swapRecord so a
+// concurrent change elsewhere isn't silently overwritten.
+func (r *Repo) UpdateHabit(ctx context.Context, rkey, name string, perWeek int) error {
+	out, err := r.getHabit(ctx, rkey)
+	if err != nil {
+		return err
+	}
+	var rec map[string]any
+	if err := json.Unmarshal(out.Value, &rec); err != nil {
+		return fmt.Errorf("decode habit %s: %w", rkey, err)
+	}
+	rec["name"] = name
+	if g := goalValue(perWeek); g != nil {
+		rec["goal"] = g
+	} else {
+		delete(rec, "goal")
+	}
+	return r.c.Post(ctx, "com.atproto.repo.putRecord", map[string]any{
+		"repo":       r.did.String(),
+		"collection": HabitNSID,
+		"rkey":       rkey,
+		"record":     rec,
+		"swapRecord": out.CID,
 	}, nil)
 }
 
@@ -97,8 +187,10 @@ type listRecordsOutput struct {
 	} `json:"records"`
 }
 
-// HabitsOn lists the user's habits (oldest first) and whether each was done on date.
-func (r *Repo) HabitsOn(ctx context.Context, date string) ([]Habit, error) {
+// HabitsOn lists the user's habits (oldest first) with whether each was done
+// on date. For weekly habits it also counts completions on the days in week
+// (which should include date).
+func (r *Repo) HabitsOn(ctx context.Context, date string, week []string) ([]Habit, error) {
 	var habits []Habit
 	cursor := ""
 	for {
@@ -115,7 +207,7 @@ func (r *Repo) HabitsOn(ctx context.Context, date string) ([]Habit, error) {
 			if err != nil || rec.Value.Name == "" {
 				continue // skip malformed records; anything can be written to a repo
 			}
-			habits = append(habits, Habit{RKey: uri.RecordKey().String(), Name: rec.Value.Name, CreatedAt: rec.Value.CreatedAt})
+			habits = append(habits, habitFromRecord(uri.RecordKey().String(), rec.Value))
 		}
 		if out.Cursor == "" || len(out.Records) == 0 {
 			break
@@ -124,15 +216,40 @@ func (r *Repo) HabitsOn(ctx context.Context, date string) ([]Habit, error) {
 	}
 	sort.Slice(habits, func(i, j int) bool { return habits[i].CreatedAt < habits[j].CreatedAt })
 
-	// Completion record keys are deterministic, so look each one up directly.
-	var wg sync.WaitGroup
-	errs := make([]error, len(habits))
+	// Completion record keys are deterministic, so look each day up directly:
+	// one lookup per daily habit, one per day of the week for weekly habits.
+	var (
+		wg   sync.WaitGroup
+		mu   sync.Mutex
+		errs []error
+		sem  = make(chan struct{}, 16) // be polite to the PDS
+	)
 	for i := range habits {
-		wg.Add(1)
-		go func(h *Habit, errp *error) {
-			defer wg.Done()
-			h.Done, *errp = r.exists(ctx, CompletionNSID, completionRKey(h.RKey, date))
-		}(&habits[i], &errs[i])
+		h := &habits[i]
+		days := []string{date}
+		if h.PerWeek > 0 {
+			days = week
+		}
+		for _, d := range days {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				done, err := r.exists(ctx, CompletionNSID, completionRKey(h.RKey, d))
+				mu.Lock()
+				defer mu.Unlock()
+				switch {
+				case err != nil:
+					errs = append(errs, err)
+				case done:
+					h.WeekCount++
+					if d == date {
+						h.Done = true
+					}
+				}
+			}()
+		}
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
@@ -145,14 +262,29 @@ func (r *Repo) exists(ctx context.Context, collection, rkey string) (bool, error
 	err := r.c.Get(ctx, "com.atproto.repo.getRecord", map[string]any{
 		"repo": r.did.String(), "collection": collection, "rkey": rkey,
 	}, nil)
-	var apiErr *atclient.APIError
-	if errors.As(err, &apiErr) && apiErr.Name == "RecordNotFound" {
+	if isNotFound(err) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("getRecord %s: %w", rkey, err)
 	}
 	return true, nil
+}
+
+func isNotFound(err error) bool {
+	var apiErr *atclient.APIError
+	return errors.As(err, &apiErr) && apiErr.Name == "RecordNotFound"
+}
+
+// weekOf returns the dates (YYYY-MM-DD) from the Monday of day's week through
+// Sunday, stopping at today since future days can't have completions.
+func weekOf(day, today time.Time) []string {
+	monday := day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+	var out []string
+	for d := monday; d.Before(monday.AddDate(0, 0, 7)) && !d.After(today); d = d.AddDate(0, 0, 1) {
+		out = append(out, d.Format(DateFormat))
+	}
+	return out
 }
 
 // parseDate validates a YYYY-MM-DD string in loc and rejects future days.

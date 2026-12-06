@@ -5,13 +5,17 @@ import (
 	"crypto/rand"
 	"embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +27,9 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-var tmpl = template.Must(template.ParseFS(templateFS, "templates/*.html"))
+var tmpl = template.Must(template.New("").Funcs(template.FuncMap{
+	"perWeekOptions": func() []int { return []int{1, 2, 3, 4, 5, 6} },
+}).ParseFS(templateFS, "templates/*.html"))
 
 const cookieName = "habit"
 
@@ -58,8 +64,10 @@ func main() {
 
 	secret := os.Getenv("SESSION_SECRET")
 	if secret == "" {
-		log.Print("SESSION_SECRET not set; using a random one (everyone is logged out on restart)")
-		secret = rand.Text()
+		secret, err = loadOrCreateSecret(filepath.Join(filepath.Dir(*dbFile), "session-secret"))
+		if err != nil {
+			log.Fatal(err)
+		}
 	}
 	cookies := sessions.NewCookieStore([]byte(secret))
 	cookies.Options = &sessions.Options{
@@ -79,11 +87,29 @@ func main() {
 	mux.HandleFunc("GET /oauth/client-metadata.json", s.clientMetadata)
 	mux.HandleFunc("GET /oauth/callback", s.callback)
 	mux.HandleFunc("POST /habits", s.createHabit)
+	mux.HandleFunc("GET /habits/{rkey}/edit", s.editHabit)
+	mux.HandleFunc("POST /habits/{rkey}", s.updateHabit)
 	mux.HandleFunc("POST /habits/{rkey}/complete", s.completeHabit)
 	mux.HandleFunc("POST /habits/{rkey}/uncomplete", s.uncompleteHabit)
 
 	log.Printf("listening on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, s.devHostRedirect(mux)))
+}
+
+// loadOrCreateSecret keeps the cookie signing key in a file next to the
+// database, so restarts (e.g. during development) don't log everyone out.
+func loadOrCreateSecret(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(b))) > 0 {
+		return strings.TrimSpace(string(b)), nil
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	secret := rand.Text()
+	if err := os.WriteFile(path, []byte(secret+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("save session secret: %w", err)
+	}
+	log.Printf("SESSION_SECRET not set; generated one in %s", path)
+	return secret, nil
 }
 
 type server struct {
@@ -228,22 +254,28 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	}
 	date := day.Format(DateFormat)
 
-	habits, err := repo.HabitsOn(r.Context(), date)
+	habits, err := repo.HabitsOn(r.Context(), date, weekOf(day, today))
 	if err != nil {
 		log.Printf("load habits for %s: %v", repo.did, err)
 		http.Error(w, "Couldn't load your habits from your PDS. Try reloading, or log out and back in.", http.StatusBadGateway)
 		return
 	}
 
+	weekLabel := "this week"
+	if week := weekOf(day, today); week[0] != weekOf(today, today)[0] {
+		weekLabel = "that week"
+	}
+
 	s.render(w, "index.html", map[string]any{
-		"Handle":  handle,
-		"Habits":  habits,
-		"Date":    date,
-		"Label":   dayLabel(day, today),
-		"Sub":     day.Format("Mon Jan 2, 2006"),
-		"Prev":    day.AddDate(0, 0, -1).Format(DateFormat),
-		"Next":    day.AddDate(0, 0, 1).Format(DateFormat),
-		"IsToday": day.Equal(today),
+		"Handle":    handle,
+		"WeekLabel": weekLabel,
+		"Habits":    habits,
+		"Date":      date,
+		"Label":     dayLabel(day, today),
+		"Sub":       day.Format("Mon Jan 2, 2006"),
+		"Prev":      day.AddDate(0, 0, -1).Format(DateFormat),
+		"Next":      day.AddDate(0, 0, 1).Format(DateFormat),
+		"IsToday":   day.Equal(today),
 	})
 }
 
@@ -253,13 +285,79 @@ func (s *server) createHabit(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		http.Error(w, "name is required", http.StatusBadRequest)
+	name, perWeek, err := habitForm(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := repo.CreateHabit(r.Context(), name); err != nil {
+	if err := repo.CreateHabit(r.Context(), name, perWeek); err != nil {
 		pdsError(w, "create the habit", err)
+		return
+	}
+	redirectToDay(w, r)
+}
+
+// habitForm reads the name and goal fields shared by the add and edit forms.
+func habitForm(r *http.Request) (name string, perWeek int, err error) {
+	name = strings.TrimSpace(r.FormValue("name"))
+	if name == "" {
+		return "", 0, errors.New("name is required")
+	}
+	if v := r.FormValue("per_week"); v != "" {
+		perWeek, err = strconv.Atoi(v)
+		if err != nil || perWeek < 0 || perWeek > 7 {
+			return "", 0, fmt.Errorf("invalid goal %q", v)
+		}
+	}
+	return name, perWeek, nil
+}
+
+func (s *server) editHabit(w http.ResponseWriter, r *http.Request) {
+	repo, _ := s.repo(w, r)
+	if repo == nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	rkey, err := syntax.ParseRecordKey(r.PathValue("rkey"))
+	if err != nil {
+		http.Error(w, "bad habit id", http.StatusBadRequest)
+		return
+	}
+	habit, err := repo.Habit(r.Context(), rkey.String())
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		pdsError(w, "load the habit", err)
+		return
+	}
+	s.render(w, "edit.html", map[string]any{"Habit": habit, "Date": r.FormValue("date")})
+}
+
+func (s *server) updateHabit(w http.ResponseWriter, r *http.Request) {
+	repo, _ := s.repo(w, r)
+	if repo == nil {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	rkey, err := syntax.ParseRecordKey(r.PathValue("rkey"))
+	if err != nil {
+		http.Error(w, "bad habit id", http.StatusBadRequest)
+		return
+	}
+	name, perWeek, err := habitForm(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	err = repo.UpdateHabit(r.Context(), rkey.String(), name, perWeek)
+	if errors.Is(err, ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		pdsError(w, "save the habit", err)
 		return
 	}
 	redirectToDay(w, r)

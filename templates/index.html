@@ -4,6 +4,16 @@
 <body>
 <header>
   <span>@{{.Handle}}</span>
+  <details class="add"{{if not .Habits}} open{{end}} ontoggle="this.open && this.querySelector('[name=name]').focus()">
+    <summary>new habit</summary>
+    <form method="post" action="/habits">
+      <input type="hidden" name="date" value="{{.Date}}">
+      <input name="name" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore placeholder="New habit" maxlength="64" required>
+      {{template "goal" 0}}
+      <button>Add</button>
+      <button type="button" class="cancel" onclick="this.closest('details').open = false">Cancel</button>
+    </form>
+  </details>
   <form method="post" action="/logout"><button>log out</button></form>
 </header>
 
@@ -18,19 +28,20 @@
 
 <div class="habits">
 {{range .Habits}}
-  <form method="post" action="/habits/{{.RKey}}/{{if .Done}}uncomplete{{else}}complete{{end}}">
-    <input type="hidden" name="date" value="{{$.Date}}">
-    <button{{if .Done}} class="done" title="Tap to undo"{{end}}>{{.Name}}</button>
-  </form>
+  <div class="habit">
+    <form method="post" action="/habits/{{.RKey}}/{{if .Done}}uncomplete{{else}}complete{{end}}">
+      <input type="hidden" name="date" value="{{$.Date}}">
+      <button{{if .Done}} class="done" title="Tap to undo"{{end}}>
+        <span class="name">{{.Name}}</span>
+        {{if .PerWeek}}<span class="progress{{if .GoalMet}} met{{end}}">{{.WeekCount}}/{{.PerWeek}} {{$.WeekLabel}}</span>{{end}}
+      </button>
+    </form>
+    <a class="edit" href="/habits/{{.RKey}}/edit?date={{$.Date}}" title="Edit {{.Name}}">⋯</a>
+  </div>
 {{else}}
   <p>No habits yet. Add one below.</p>
 {{end}}
 </div>
 
-<form class="add" method="post" action="/habits">
-  <input type="hidden" name="date" value="{{.Date}}">
-  <input name="name" placeholder="New habit" maxlength="64" required>
-  <button>Add</button>
-</form>
 </body>
 </html>

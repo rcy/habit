@@ -15,9 +15,10 @@
 </script>
 <style>
   body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
-  header { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; color: #777; margin-bottom: 1rem; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; row-gap: .75rem;
+           font-size: .85rem; color: #777; margin-bottom: 1rem; }
   header form { margin: 0; }
-  header button { background: none; border: none; color: #777; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+  header > form button { background: none; border: none; color: #777; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
   nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
   nav a, nav span.disabled { font-size: 1.75rem; text-decoration: none; color: #333; padding: 0 .75rem; }
   nav span.disabled { color: #ccc; }
@@ -26,16 +27,37 @@
   .day .sub { color: #777; font-size: .9rem; }
   .day .sub a { color: #777; }
   .habits { display: flex; flex-direction: column; gap: .6rem; }
-  .habits form { margin: 0; }
+  .habit { display: flex; align-items: center; gap: .25rem; }
+  .habit form { margin: 0; flex: 1; }
+  .habit a.edit { color: #999; text-decoration: none; font-size: 1.4rem; padding: .5rem; }
+  .habit a.edit:hover { color: #333; }
   .habits button { width: 100%; padding: 1rem; font-size: 1.1rem; text-align: left; border: 2px solid #ccc;
-                   border-radius: 10px; background: #fff; cursor: pointer; color: inherit; }
+                   border-radius: 10px; background: #fff; cursor: pointer; color: inherit;
+                   display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+  .progress { font-size: .85rem; color: #777; white-space: nowrap; }
+  .progress.met { color: #3a9d5d; font-weight: 600; }
+  .progress.met::before { content: "★ "; }
+  .habits button.done .progress { color: #e6f4ea; }
   .habits button:hover { border-color: #3a9d5d; }
   .habits button.done { background: #3a9d5d; border-color: #3a9d5d; color: #fff; }
   .habits button.done:hover { background: #2f8a4f; }
-  .habits button.done::before { content: "✓ "; }
-  form.add { display: flex; gap: .5rem; margin-top: 2rem; }
-  form.add input { flex: 1; padding: .4rem; }
-  form.add button { padding: .4rem .8rem; }
+  .habits button.done .name::before { content: "✓ "; }
+  details.add summary { list-style: none; cursor: pointer; color: #3a9d5d; font-weight: 600; }
+  details.add summary::-webkit-details-marker { display: none; }
+  details.add summary:hover { color: #2f8a4f; }
+  /* When open, the form takes its own full-width row under the handle and log out. */
+  details.add[open] { order: 3; flex-basis: 100%; }
+  details.add[open] summary { display: none; }
+  details.add form { display: flex; flex-wrap: wrap; gap: .5rem; font-size: 1rem; }
+  details.add input[name=name] { flex: 1; min-width: 8rem; padding: .4rem; }
+  details.add button { padding: .4rem .8rem; }
+  details.add button.cancel { background: none; border: none; color: #777; cursor: pointer; text-decoration: underline; }
+  .edit-form { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.5rem; }
+  .edit-form label { display: flex; flex-direction: column; gap: .3rem; font-size: .9rem; color: #555; }
+  .edit-form input, .edit-form select { padding: .5rem; font-size: 1rem; }
+  .edit-form .actions { display: flex; gap: 1rem; align-items: center; }
+  .edit-form button { padding: .5rem 1.2rem; font-size: 1rem; }
+  .note { color: #777; font-size: .85rem; }
   .login { margin-top: 4rem; text-align: center; }
   .login form { display: flex; gap: .5rem; margin: 1.5rem 0 .75rem; }
   .login input { flex: 1; padding: .6rem; font-size: 1rem; }

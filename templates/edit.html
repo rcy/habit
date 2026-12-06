@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>{{template "head"}}</head>
+<body>
+<h1>Edit habit</h1>
+<form class="edit-form" method="post" action="/habits/{{.Habit.RKey}}">
+  <input type="hidden" name="date" value="{{.Date}}">
+  <label>Name <input name="name" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore value="{{.Habit.Name}}" maxlength="64" required></label>
+  <label>Goal {{template "goal" .Habit.PerWeek}}</label>
+  <div class="actions">
+    <button>Save</button>
+    <a href="/{{if .Date}}?date={{.Date}}{{end}}">Cancel</a>
+  </div>
+</form>
+<p class="note">Weekly goals count completions from Monday to Sunday.</p>
+</body>
+</html>

@@ -1,0 +1,5 @@
+{{define "goal"}}{{$cur := .}}<select name="per_week" aria-label="Goal">
+  <option value="">every day</option>
+  {{range perWeekOptions}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}× a week</option>
+  {{end}}
+</select>{{end}}

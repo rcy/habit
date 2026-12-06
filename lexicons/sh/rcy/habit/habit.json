@@ -11,7 +11,26 @@
         "required": ["name", "createdAt"],
         "properties": {
           "name": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+          "goal": {
+            "type": "ref",
+            "ref": "#goal",
+            "description": "How often the user aims to do this. Absent means every day."
+          },
           "createdAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    },
+    "goal": {
+      "type": "object",
+      "description": "A target number of completions per period, e.g. 5 per week.",
+      "required": ["count", "period"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "period": {
+          "type": "string",
+          "knownValues": ["week"],
+          "maxLength": 32,
+          "description": "Weeks start on Monday, in the user's local time."
         }
       }
     }
