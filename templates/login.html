@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>{{template "head"}}</head>
+<body>
+<div class="login">
+  <h1>Habits</h1>
+  <p>Track daily habits. Your data is stored in your own atproto repo (Bluesky or your own PDS).</p>
+  <form method="post" action="/login">
+    <input name="handle" placeholder="you.bsky.social" value="{{with .}}{{.Handle}}{{end}}" required autofocus
+           autocapitalize="none" autocorrect="off" spellcheck="false">
+    <button>Log in</button>
+  </form>
+  {{with .}}{{with .Error}}<p class="error">{{.}}</p>{{end}}{{end}}
+  <p>Note: atproto data is public. Anyone can see the habits you log here.</p>
+</div>
+</body>
+</html>

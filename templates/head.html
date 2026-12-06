@@ -1,0 +1,46 @@
+{{define "head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habits</title>
+<script>
+  // Tell the server our timezone so "today" is your today, not the server's.
+  (function () {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    var m = document.cookie.match(/(?:^|; )tz=([^;]*)/);
+    if (tz && (!m || decodeURIComponent(m[1]) !== tz)) {
+      document.cookie = "tz=" + encodeURIComponent(tz) + "; path=/; max-age=31536000; samesite=lax";
+      if (m || !sessionStorage.getItem("tz-reloaded")) { sessionStorage.setItem("tz-reloaded", "1"); location.reload(); }
+    }
+  })();
+</script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 32rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  header { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; color: #777; margin-bottom: 1rem; }
+  header form { margin: 0; }
+  header button { background: none; border: none; color: #777; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+  nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+  nav a, nav span.disabled { font-size: 1.75rem; text-decoration: none; color: #333; padding: 0 .75rem; }
+  nav span.disabled { color: #ccc; }
+  .day { text-align: center; }
+  .day h1 { margin: 0; font-size: 1.5rem; }
+  .day .sub { color: #777; font-size: .9rem; }
+  .day .sub a { color: #777; }
+  .habits { display: flex; flex-direction: column; gap: .6rem; }
+  .habits form { margin: 0; }
+  .habits button { width: 100%; padding: 1rem; font-size: 1.1rem; text-align: left; border: 2px solid #ccc;
+                   border-radius: 10px; background: #fff; cursor: pointer; color: inherit; }
+  .habits button:hover { border-color: #3a9d5d; }
+  .habits button.done { background: #3a9d5d; border-color: #3a9d5d; color: #fff; }
+  .habits button.done:hover { background: #2f8a4f; }
+  .habits button.done::before { content: "✓ "; }
+  form.add { display: flex; gap: .5rem; margin-top: 2rem; }
+  form.add input { flex: 1; padding: .4rem; }
+  form.add button { padding: .4rem .8rem; }
+  .login { margin-top: 4rem; text-align: center; }
+  .login form { display: flex; gap: .5rem; margin: 1.5rem 0 .75rem; }
+  .login input { flex: 1; padding: .6rem; font-size: 1rem; }
+  .login button { padding: .6rem 1rem; font-size: 1rem; }
+  .login p { color: #777; font-size: .9rem; }
+  .error { color: #b00020; }
+</style>
+{{end}}

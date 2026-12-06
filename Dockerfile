@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM golang:1.23 AS build
+FROM golang:1.27 AS build
 WORKDIR /src
 
 COPY go.mod go.sum ./
@@ -16,9 +16,9 @@ FROM gcr.io/distroless/static-debian12
 COPY --from=build /out/habit /habit
 COPY --from=build /out/data /data
 
-# "Today" is computed in this timezone; override with e.g. -e TZ=America/Edmonton
+# Fallback timezone for "today" when the browser hasn't reported one yet
 ENV TZ=UTC
 EXPOSE 8080
 VOLUME /data
 ENV PORT=8080
-ENTRYPOINT ["/habit", "-db", "/data/events.db"]
+ENTRYPOINT ["/habit", "-db", "/data/habit.db"]
