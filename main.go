@@ -82,6 +82,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", s.index)
+	mux.HandleFunc("GET /progress", s.progress)
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /oauth/client-metadata.json", s.clientMetadata)
@@ -276,6 +277,53 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 		"Prev":      day.AddDate(0, 0, -1).Format(DateFormat),
 		"Next":      day.AddDate(0, 0, 1).Format(DateFormat),
 		"IsToday":   day.Equal(today),
+	})
+}
+
+func (s *server) progress(w http.ResponseWriter, r *http.Request) {
+	repo, handle := s.repo(w, r)
+	if repo == nil {
+		s.render(w, "login.html", nil)
+		return
+	}
+
+	loc := userLocation(r)
+	today := startOfDay(time.Now().In(loc))
+	habits, err := repo.Habits(r.Context())
+	if err != nil {
+		log.Printf("load habits for %s: %v", repo.did, err)
+		http.Error(w, "Couldn't load your habits from your PDS. Try reloading, or log out and back in.", http.StatusBadGateway)
+		return
+	}
+	completions, err := repo.Completions(r.Context())
+	if err != nil {
+		log.Printf("load completions for %s: %v", repo.did, err)
+		http.Error(w, "Couldn't load your completions from your PDS. Try reloading, or log out and back in.", http.StatusBadGateway)
+		return
+	}
+
+	views := make([]HabitProgress, 0, len(habits))
+	for _, h := range habits {
+		done := completions[h.RKey]
+		v := HabitProgress{
+			Habit:   h,
+			Columns: calendarColumns(today, CalendarWeeks, done, createdDay(h.CreatedAt, loc)),
+			Streak:  streak(done, today),
+		}
+		for _, col := range v.Columns {
+			for _, day := range col.Days {
+				if day.Done {
+					v.Total++
+				}
+			}
+		}
+		views = append(views, v)
+	}
+
+	s.render(w, "progress.html", map[string]any{
+		"Handle": handle,
+		"Habits": views,
+		"Weeks":  CalendarWeeks,
 	})
 }
 

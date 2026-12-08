@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>{{template "head"}}</head>
+<body class="wide">
+<header>
+  <span>@{{.Handle}}</span>
+  <a href="/" class="plain">today</a>
+  <form method="post" action="/logout"><button>log out</button></form>
+</header>
+
+<h1 class="page-title">Progress</h1>
+<p class="note">Completed days over the last {{.Weeks}} weeks, Monday first. Hover a square for its date.</p>
+
+{{range .Habits}}
+<section class="cal-habit">
+  <div class="cal-head">
+    <h2>{{.Habit.Name}}</h2>
+    <span class="cal-stats">{{.Total}} {{if eq .Total 1}}day{{else}}days{{end}}{{if .Streak}} · {{.Streak}}-day streak{{end}}</span>
+  </div>
+  <div class="calendar">
+    <div class="months">{{range .Columns}}<span>{{.Label}}</span>{{end}}</div>
+    <div class="grid">{{range .Columns}}{{range .Days}}<i class="cell{{if .Done}} done{{end}}{{if .Future}} future{{end}}{{if .Before}} before{{end}}" title="{{.Date}}"></i>{{end}}{{end}}</div>
+  </div>
+</section>
+{{else}}
+<p>No habits yet. <a href="/">Add one</a> to start filling this in.</p>
+{{end}}
+
+</body>
+</html>

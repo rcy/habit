@@ -187,10 +187,8 @@ type listRecordsOutput struct {
 	} `json:"records"`
 }
 
-// HabitsOn lists the user's habits (oldest first) with whether each was done
-// on date. For weekly habits it also counts completions on the days in week
-// (which should include date).
-func (r *Repo) HabitsOn(ctx context.Context, date string, week []string) ([]Habit, error) {
+// Habits lists the user's habits (oldest first) without looking at completions.
+func (r *Repo) Habits(ctx context.Context) ([]Habit, error) {
 	var habits []Habit
 	cursor := ""
 	for {
@@ -215,6 +213,17 @@ func (r *Repo) HabitsOn(ctx context.Context, date string, week []string) ([]Habi
 		cursor = out.Cursor
 	}
 	sort.Slice(habits, func(i, j int) bool { return habits[i].CreatedAt < habits[j].CreatedAt })
+	return habits, nil
+}
+
+// HabitsOn lists the user's habits (oldest first) with whether each was done
+// on date. For weekly habits it also counts completions on the days in week
+// (which should include date).
+func (r *Repo) HabitsOn(ctx context.Context, date string, week []string) ([]Habit, error) {
+	habits, err := r.Habits(ctx)
+	if err != nil {
+		return nil, err
+	}
 
 	// Completion record keys are deterministic, so look each day up directly:
 	// one lookup per daily habit, one per day of the week for weekly habits.
@@ -274,6 +283,75 @@ func (r *Repo) exists(ctx context.Context, collection, rkey string) (bool, error
 func isNotFound(err error) bool {
 	var apiErr *atclient.APIError
 	return errors.As(err, &apiErr) && apiErr.Name == "RecordNotFound"
+}
+
+type listCompletionsOutput struct {
+	Cursor  string `json:"cursor"`
+	Records []struct {
+		URI   string           `json:"uri"`
+		Value CompletionRecord `json:"value"`
+	} `json:"records"`
+}
+
+// Completions maps each habit's record key to the set of days it was completed
+// on. Reading a year of days one record at a time would be hundreds of calls,
+// so list the collection instead and let the caller pick the days it cares
+// about.
+func (r *Repo) Completions(ctx context.Context) (map[string]map[string]bool, error) {
+	out := map[string]map[string]bool{}
+	cursor := ""
+	for {
+		params := map[string]any{"repo": r.did.String(), "collection": CompletionNSID, "limit": 100}
+		if cursor != "" {
+			params["cursor"] = cursor
+		}
+		var page listCompletionsOutput
+		if err := r.c.Get(ctx, "com.atproto.repo.listRecords", params, &page); err != nil {
+			return nil, fmt.Errorf("listRecords %s: %w", CompletionNSID, err)
+		}
+		for _, rec := range page.Records {
+			uri, err := syntax.ParseATURI(rec.URI)
+			if err != nil {
+				continue
+			}
+			habitRKey, date, ok := completionKey(uri.RecordKey().String(), rec.Value)
+			if !ok {
+				continue
+			}
+			if out[habitRKey] == nil {
+				out[habitRKey] = map[string]bool{}
+			}
+			out[habitRKey][date] = true
+		}
+		if page.Cursor == "" || len(page.Records) == 0 {
+			break
+		}
+		cursor = page.Cursor
+	}
+	return out, nil
+}
+
+// completionKey works out which habit and day a completion record is for. It
+// prefers the record's own fields and falls back to the deterministic
+// <habit>-<date> record key this app writes.
+func completionKey(rkey string, rec CompletionRecord) (habitRKey, date string, ok bool) {
+	if _, err := time.Parse(DateFormat, rec.Date); err == nil {
+		date = rec.Date
+	}
+	if u, err := syntax.ParseATURI(rec.Habit); err == nil && u.Collection().String() == HabitNSID {
+		habitRKey = u.RecordKey().String()
+	}
+	if (habitRKey == "" || date == "") && len(rkey) > 11 && rkey[len(rkey)-11] == '-' {
+		if _, err := time.Parse(DateFormat, rkey[len(rkey)-10:]); err == nil {
+			if date == "" {
+				date = rkey[len(rkey)-10:]
+			}
+			if habitRKey == "" {
+				habitRKey = rkey[:len(rkey)-11]
+			}
+		}
+	}
+	return habitRKey, date, habitRKey != "" && date != ""
 }
 
 // weekOf returns the dates (YYYY-MM-DD) from the Monday of day's week through
