@@ -32,7 +32,7 @@
   <div class="habit">
     <form method="post" action="/habits/{{.RKey}}/{{if .Done}}uncomplete{{else}}complete{{end}}">
       <input type="hidden" name="date" value="{{$.Date}}">
-      <button{{if .Done}} class="done" title="Tap to undo"{{end}}>
+      <button{{if .Done}} class="done{{if and .PerWeek (not .GoalMet)}} partial{{end}}" title="Tap to undo"{{end}}>
         <span class="name">{{.Name}}</span>
         {{if .PerWeek}}<span class="progress{{if .GoalMet}} met{{end}}">{{.WeekCount}}/{{.PerWeek}} {{$.WeekLabel}}</span>{{end}}
       </button>

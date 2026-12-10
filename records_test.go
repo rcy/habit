@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -38,7 +39,7 @@ func TestHabitFromRecord(t *testing.T) {
 
 func TestCalendarColumns(t *testing.T) {
 	today := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC) // a Saturday
-	cols := calendarColumns(today, 3, map[string]bool{"2026-12-04": true}, "2026-11-25")
+	cols := calendarColumns(today, 3, map[string]bool{"2026-12-04": true}, "2026-11-25", 0)
 	if len(cols) != 3 {
 		t.Fatalf("got %d columns, want 3", len(cols))
 	}
@@ -65,12 +66,32 @@ func TestCalendarColumns(t *testing.T) {
 	}
 
 	// Mid-week, the days after today in the same column are still future.
-	mid := calendarColumns(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), 1, nil, "")
+	mid := calendarColumns(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), 1, nil, "", 0)
 	if mid[0].Days[0].Date != "2026-11-29" || mid[0].Days[3].Future {
 		t.Errorf("week of 2026-12-02 starts %s, today future = %v", mid[0].Days[0].Date, mid[0].Days[3].Future)
 	}
 	if !mid[0].Days[4].Future {
 		t.Error("2026-12-03 should be marked future")
+	}
+}
+
+func TestCalendarPartialWeeks(t *testing.T) {
+	today := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC) // a Saturday
+	// Three weeks ending 2026-12-05, so 11-15..21, 11-22..28, 11-29..12-05.
+	// The middle week reaches a goal of 3, the one before stops at 2.
+	done := map[string]bool{
+		"2026-11-17": true, "2026-11-19": true,
+		"2026-11-22": true, "2026-11-24": true, "2026-11-28": true,
+	}
+	cols := calendarColumns(today, 3, done, "", 3)
+	if cols[1].Days[0].Partial || cols[1].Days[6].Partial {
+		t.Error("week that met its goal should not be partial")
+	}
+	if !cols[0].Days[2].Partial || !cols[0].Days[4].Partial {
+		t.Error("done days in a week short of its goal should be partial")
+	}
+	if cols[0].Days[1].Partial {
+		t.Error("a day that wasn't done can't be partial")
 	}
 }
 
@@ -110,11 +131,17 @@ func TestTemplatesRender(t *testing.T) {
 	habits := []Habit{
 		{RKey: "a", Name: "daily"},
 		{RKey: "b", Name: "weekly", PerWeek: 5, WeekCount: 5, Done: true},
+		{RKey: "c", Name: "short", PerWeek: 5, WeekCount: 3, Done: true},
 	}
-	if err := tmpl.ExecuteTemplate(io.Discard, "index.html", map[string]any{
+	var page strings.Builder
+	if err := tmpl.ExecuteTemplate(&page, "index.html", map[string]any{
 		"Handle": "x", "Habits": habits, "Date": "2026-12-05", "WeekLabel": "this week", "IsToday": true,
 	}); err != nil {
 		t.Fatal(err)
+	}
+	// A met goal is green; a done day in a week short of its goal is yellow.
+	if strings.Count(page.String(), `class="done"`) != 1 || strings.Count(page.String(), `class="done partial"`) != 1 {
+		t.Error("done buttons should be green only when the weekly goal is met")
 	}
 	if err := tmpl.ExecuteTemplate(io.Discard, "edit.html", map[string]any{"Habit": habits[1], "Date": ""}); err != nil {
 		t.Fatal(err)
@@ -123,7 +150,7 @@ func TestTemplatesRender(t *testing.T) {
 		"Handle": "x", "Weeks": CalendarWeeks,
 		"Habits": []HabitProgress{{
 			Habit:   habits[1],
-			Columns: calendarColumns(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), 53, map[string]bool{"2026-12-05": true}, "2026-01-01"),
+			Columns: calendarColumns(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), 53, map[string]bool{"2026-12-05": true}, "2026-01-01", 2),
 			Total:   1,
 			Streak:  1,
 		}},

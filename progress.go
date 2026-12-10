@@ -8,10 +8,11 @@ const CalendarWeeks = 53
 
 // CalendarDay is one cell of a GitHub-style contribution grid.
 type CalendarDay struct {
-	Date   string
-	Done   bool
-	Future bool
-	Before bool // before the habit existed
+	Date    string
+	Done    bool
+	Partial bool // done, but its week hasn't reached a weekly goal
+	Future  bool
+	Before  bool // before the habit existed
 }
 
 // CalendarColumn is one week (Sunday first) and the month label above it.
@@ -30,7 +31,8 @@ type HabitProgress struct {
 
 // calendarColumns lays out weeks columns of Sun–Sat days ending with the week
 // that contains today. Label is set on the column holding the 1st of a month.
-func calendarColumns(today time.Time, weeks int, done map[string]bool, created string) []CalendarColumn {
+// With a weekly goal, completed days stay Partial until their week reaches it.
+func calendarColumns(today time.Time, weeks int, done map[string]bool, created string, perWeek int) []CalendarColumn {
 	today = startOfDay(today)
 	sunday := today.AddDate(0, 0, -int(today.Weekday()))
 	start := sunday.AddDate(0, 0, -7*(weeks-1))
@@ -54,6 +56,17 @@ func calendarColumns(today time.Time, weeks int, done map[string]bool, created s
 				col.Label = day.Format("Jan")
 			}
 			col.Days = append(col.Days, cell)
+		}
+		if perWeek > 0 {
+			count := 0
+			for _, day := range col.Days {
+				if day.Done {
+					count++
+				}
+			}
+			for i := range col.Days {
+				col.Days[i].Partial = col.Days[i].Done && count < perWeek
+			}
 		}
 		cols = append(cols, col)
 	}

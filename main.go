@@ -303,12 +303,16 @@ func (s *server) progress(w http.ResponseWriter, r *http.Request) {
 	}
 
 	views := make([]HabitProgress, 0, len(habits))
+	goals := false
 	for _, h := range habits {
 		done := completions[h.RKey]
 		v := HabitProgress{
 			Habit:   h,
-			Columns: calendarColumns(today, CalendarWeeks, done, createdDay(h.CreatedAt, loc)),
+			Columns: calendarColumns(today, CalendarWeeks, done, createdDay(h.CreatedAt, loc), h.PerWeek),
 			Streak:  streak(done, today),
+		}
+		if h.PerWeek > 0 {
+			goals = true
 		}
 		for _, col := range v.Columns {
 			for _, day := range col.Days {
@@ -321,9 +325,10 @@ func (s *server) progress(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.render(w, "progress.html", map[string]any{
-		"Handle": handle,
-		"Habits": views,
-		"Weeks":  CalendarWeeks,
+		"Handle":   handle,
+		"Habits":   views,
+		"Weeks":    CalendarWeeks,
+		"HasGoals": goals,
 	})
 }
 

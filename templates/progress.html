@@ -9,17 +9,17 @@
 </header>
 
 <h1 class="page-title">Progress</h1>
-<p class="note">Completed days over the last {{.Weeks}} weeks, Sunday first. Hover a square for its date.</p>
+<p class="note">Completed days over the last {{.Weeks}} weeks, Sunday first. Hover a square for its date.{{if .HasGoals}} Yellow squares are in weeks that fell short of a goal.{{end}}</p>
 
 {{range .Habits}}
 <section class="cal-habit">
   <div class="cal-head">
     <h2>{{.Habit.Name}}</h2>
-    <span class="cal-stats">{{.Total}} {{if eq .Total 1}}day{{else}}days{{end}}{{if .Streak}} · {{.Streak}}-day streak{{end}}</span>
+    <span class="cal-stats">{{.Total}} {{if eq .Total 1}}day{{else}}days{{end}}{{if .Habit.PerWeek}} · goal {{.Habit.PerWeek}}/week{{end}}{{if .Streak}} · {{.Streak}}-day streak{{end}}</span>
   </div>
   <div class="calendar">
     <div class="months">{{range .Columns}}<span>{{.Label}}</span>{{end}}</div>
-    <div class="grid">{{range .Columns}}{{range .Days}}<i class="cell{{if .Done}} done{{end}}{{if .Future}} future{{end}}{{if .Before}} before{{end}}" title="{{.Date}}"></i>{{end}}{{end}}</div>
+    <div class="grid">{{range .Columns}}{{range .Days}}<i class="cell{{if .Done}} done{{end}}{{if .Partial}} partial{{end}}{{if .Future}} future{{end}}{{if .Before}} before{{end}}" title="{{.Date}}"></i>{{end}}{{end}}</div>
   </div>
 </section>
 {{else}}
