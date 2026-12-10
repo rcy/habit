@@ -13,12 +13,12 @@ func TestWeekOf(t *testing.T) {
 		day, today string
 		want       []string
 	}{
-		// Sat 2026-12-05: Monday through today.
-		{"2026-12-05", "2026-12-05", []string{"2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"}},
-		// Monday is the first day of its own week.
-		{"2026-11-30", "2026-12-05", []string{"2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"}},
-		// A past Sunday belongs to the week that started the Monday before, all 7 days.
-		{"2026-11-29", "2026-12-05", []string{"2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"}},
+		// Sat 2026-12-05: Sunday through today.
+		{"2026-12-05", "2026-12-05", []string{"2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"}},
+		// Sunday is the first day of its own week.
+		{"2026-11-29", "2026-12-05", []string{"2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"}},
+		// A past Saturday belongs to the week that started the Sunday before, all 7 days.
+		{"2026-11-28", "2026-12-05", []string{"2026-11-22", "2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"}},
 	}
 	for _, c := range cases {
 		if got := weekOf(d(c.day), d(c.today)); !reflect.DeepEqual(got, c.want) {
@@ -48,23 +48,29 @@ func TestCalendarColumns(t *testing.T) {
 		}
 	}
 	last := cols[2]
-	if last.Days[0].Date != "2026-11-30" || last.Days[5].Date != "2026-12-05" {
-		t.Errorf("last column = %s..%s, want 2026-11-30..2026-12-05", last.Days[0].Date, last.Days[5].Date)
+	if last.Days[0].Date != "2026-11-29" || last.Days[6].Date != "2026-12-05" {
+		t.Errorf("last column = %s..%s, want 2026-11-29..2026-12-05", last.Days[0].Date, last.Days[6].Date)
 	}
-	if !last.Days[6].Future {
-		t.Error("Sunday after today should be marked future")
-	}
-	if last.Days[5].Future || !last.Days[4].Done {
-		t.Errorf("today/friday flags wrong: %+v %+v", last.Days[5], last.Days[4])
+	if last.Days[6].Future || !last.Days[5].Done {
+		t.Errorf("today/friday flags wrong: %+v %+v", last.Days[6], last.Days[5])
 	}
 	if !cols[1].Days[0].Before {
-		t.Error("2026-11-23 is before the habit was created")
+		t.Error("2026-11-22 is before the habit was created")
 	}
 	if last.Label != "Dec" {
 		t.Errorf("December column label = %q, want Dec", last.Label)
 	}
 	if cols[0].Label != "" {
 		t.Errorf("column without the 1st of a month got label %q", cols[0].Label)
+	}
+
+	// Mid-week, the days after today in the same column are still future.
+	mid := calendarColumns(time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), 1, nil, "")
+	if mid[0].Days[0].Date != "2026-11-29" || mid[0].Days[3].Future {
+		t.Errorf("week of 2026-12-02 starts %s, today future = %v", mid[0].Days[0].Date, mid[0].Days[3].Future)
+	}
+	if !mid[0].Days[4].Future {
+		t.Error("2026-12-03 should be marked future")
 	}
 }
 

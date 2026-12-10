@@ -14,7 +14,7 @@ type CalendarDay struct {
 	Before bool // before the habit existed
 }
 
-// CalendarColumn is one week (Monday first) and the month label above it.
+// CalendarColumn is one week (Sunday first) and the month label above it.
 type CalendarColumn struct {
 	Label string
 	Days  []CalendarDay
@@ -28,12 +28,12 @@ type HabitProgress struct {
 	Streak  int
 }
 
-// calendarColumns lays out weeks columns of Mon–Sun days ending with the week
+// calendarColumns lays out weeks columns of Sun–Sat days ending with the week
 // that contains today. Label is set on the column holding the 1st of a month.
 func calendarColumns(today time.Time, weeks int, done map[string]bool, created string) []CalendarColumn {
 	today = startOfDay(today)
-	monday := today.AddDate(0, 0, -((int(today.Weekday()) + 6) % 7))
-	start := monday.AddDate(0, 0, -7*(weeks-1))
+	sunday := today.AddDate(0, 0, -int(today.Weekday()))
+	start := sunday.AddDate(0, 0, -7*(weeks-1))
 
 	cols := make([]CalendarColumn, 0, weeks)
 	for w := range weeks {

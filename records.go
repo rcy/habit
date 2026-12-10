@@ -354,12 +354,12 @@ func completionKey(rkey string, rec CompletionRecord) (habitRKey, date string, o
 	return habitRKey, date, habitRKey != "" && date != ""
 }
 
-// weekOf returns the dates (YYYY-MM-DD) from the Monday of day's week through
-// Sunday, stopping at today since future days can't have completions.
+// weekOf returns the dates (YYYY-MM-DD) from the Sunday of day's week through
+// Saturday, stopping at today since future days can't have completions.
 func weekOf(day, today time.Time) []string {
-	monday := day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
+	sunday := day.AddDate(0, 0, -int(day.Weekday()))
 	var out []string
-	for d := monday; d.Before(monday.AddDate(0, 0, 7)) && !d.After(today); d = d.AddDate(0, 0, 1) {
+	for d := sunday; d.Before(sunday.AddDate(0, 0, 7)) && !d.After(today); d = d.AddDate(0, 0, 1) {
 		out = append(out, d.Format(DateFormat))
 	}
 	return out
